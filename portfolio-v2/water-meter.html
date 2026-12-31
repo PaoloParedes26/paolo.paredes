@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#07131f">
+<title>Water Meter</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💧</text></svg>">
+<style>
+  :root {
+    --bg: #07131f;
+    --card: rgba(255,255,255,.05);
+    --line: rgba(255,255,255,.1);
+    --text: #eef6ff;
+    --muted: #8da2b8;
+    --accent: #6b7f94;
+    --glow: transparent;
+  }
+  body.is-on {
+    --accent: #2fd4ff;
+    --glow: rgba(47,212,255,.28);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 24px 16px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(600px circle at 50% 20%, var(--glow), transparent 70%),
+      var(--bg);
+  }
+  main {
+    width: 100%;
+    max-width: 380px;
+    padding: 32px 24px 24px;
+    text-align: center;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    box-shadow: 0 30px 60px rgba(0,0,0,.4);
+  }
+
+  /* Water tank circle */
+  .tank {
+    position: relative;
+    width: 132px;
+    height: 132px;
+    margin: 0 auto 20px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 40px var(--glow);
+    transition: border-color .4s, box-shadow .4s;
+  }
+  .water {
+    position: absolute;
+    left: -50%;
+    top: 100%;
+    width: 200%;
+    height: 200%;
+    border-radius: 43%;
+    background: linear-gradient(#2fd4ff, #1668e3);
+    animation: spin 7s linear infinite;
+    transition: top 1.2s ease;
+  }
+  body.is-on .water { top: 38%; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .drop {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 48px;
+  }
+
+  h1 { font-size: 1.6rem; letter-spacing: -.02em; }
+  .status { margin-top: 6px; color: var(--muted); min-height: 1.4em; }
+
+  /* Toggle */
+  .toggle {
+    position: relative;
+    width: 156px;
+    height: 72px;
+    margin: 24px 0 28px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #1b2a3a;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 1.15rem;
+    font-weight: 800;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background .3s;
+  }
+  .toggle .knob {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 4px 12px rgba(0,0,0,.35);
+    transition: transform .35s cubic-bezier(.3,1.4,.6,1);
+  }
+  .toggle .word {
+    position: absolute;
+    top: 50%;
+    right: 30px;
+    transform: translateY(-50%);
+  }
+  body.is-on .toggle { background: linear-gradient(90deg, #1668e3, #2fd4ff); color: #fff; }
+  body.is-on .toggle .knob { transform: translateX(84px); }
+  body.is-on .toggle .word { right: auto; left: 30px; }
+  .toggle:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+
+  /* Records */
+  .records { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .box {
+    padding: 14px 10px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card);
+  }
+  .box small, h2 {
+    display: block;
+    color: var(--muted);
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .box strong { display: block; margin-top: 8px; font-size: 1.15rem; }
+  .box span { display: block; margin-top: 2px; color: var(--muted); font-size: .8rem; }
+
+  .history { margin-top: 24px; text-align: left; }
+  .history ul { list-style: none; margin-top: 8px; max-height: 180px; overflow-y: auto; }
+  .history li {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--line);
+    font-size: .88rem;
+  }
+  .history li span:last-child { color: var(--muted); }
+  .history li.on b { color: #2fd4ff; }
+  .clear {
+    margin-top: 14px;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    font: inherit;
+    font-size: .8rem;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="tank" aria-hidden="true">
+    <div class="water"></div>
+    <div class="drop">💧</div>
+  </div>
+
+  <h1 id="label">Water Meter</h1>
+  <p class="status" id="status" aria-live="polite"></p>
+
+  <button type="button" class="toggle" id="toggle" role="switch" aria-checked="false" aria-labelledby="label">
+    <span class="word" id="word">OFF</span>
+    <span class="knob"></span>
+  </button>
+
+  <section class="records">
+    <div class="box">
+      <small>Last turned on</small>
+      <strong id="onTime">Never</strong>
+      <span id="onDate">&nbsp;</span>
+    </div>
+    <div class="box">
+      <small>Last turned off</small>
+      <strong id="offTime">Never</strong>
+      <span id="offDate">&nbsp;</span>
+    </div>
+  </section>
+
+  <section class="history">
+    <h2>History</h2>
+    <ul id="list"></ul>
+    <button type="button" class="clear" id="clear">Clear history</button>
+  </section>
+</main>
+
+<script>
+  const KEY = "water-meter";
+  const MAX_HISTORY = 30;
+  const $ = (id) => document.getElementById(id);
+
+  const empty = () => ({ on: false, lastOn: null, lastOff: null, history: [] });
+
+  function load() {
+    try {
+      return { ...empty(), ...JSON.parse(localStorage.getItem(KEY)) };
+    } catch {
+      return empty();
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+    } catch {
+      alert("This browser is blocking storage, so the record will not be saved.");
+    }
+  }
+
+  const time = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const date = (t) => new Date(t).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+
+  function ago(t) {
+    const mins = Math.floor((Date.now() - t) / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return mins + " min";
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return hours + " hr " + (mins % 60) + " min";
+    const days = Math.floor(hours / 24);
+    return days + (days === 1 ? " day" : " days");
+  }
+
+  function showLast(prefix, t) {
+    $(prefix + "Time").textContent = t ? time(t) : "Never";
+    $(prefix + "Date").textContent = t ? date(t) : "\u00a0";
+  }
+
+  function renderStatus() {
+    const since = state.on ? state.lastOn : state.lastOff;
+    let text = state.on ? "Water is ON. Turn it off before you leave!" : "Water is off. You're good to go.";
+    if (since) {
+      const passed = ago(since);
+      if (passed !== "just now") {
+        text = state.on ? "ON for " + passed + ". Leaving soon?" : "Off for " + passed + ". All good.";
+      }
+    }
+    $("status").textContent = text;
+  }
+
+  function render() {
+    document.body.classList.toggle("is-on", state.on);
+    $("toggle").setAttribute("aria-checked", state.on);
+    $("word").textContent = state.on ? "ON" : "OFF";
+    showLast("on", state.lastOn);
+    showLast("off", state.lastOff);
+
+    $("list").innerHTML = state.history.length
+      ? state.history.map((h) =>
+          `<li class="${h.on ? "on" : ""}"><b>Turned ${h.on ? "on" : "off"}</b><span>${date(h.at)}, ${time(h.at)}</span></li>`
+        ).join("")
+      : "<li><span>No records yet</span></li>";
+
+    renderStatus();
+  }
+
+  let state = load();
+
+  $("toggle").addEventListener("click", () => {
+    const now = Date.now();
+    state.on = !state.on;
+    state[state.on ? "lastOn" : "lastOff"] = now;
+    state.history = [{ on: state.on, at: now }, ...state.history].slice(0, MAX_HISTORY);
+    save();
+    render();
+    if (navigator.vibrate) navigator.vibrate(30);
+  });
+
+  $("clear").addEventListener("click", () => {
+    if (!confirm("Clear the history? The switch and last times will stay.")) return;
+    state.history = [];
+    save();
+    render();
+  });
+
+  // Keep other open tabs and the "for X min" text up to date
+  addEventListener("storage", () => { state = load(); render(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+  setInterval(renderStatus, 30000);
+
+  render();
+</script>
+</body>
+</html>
