@@ -202,25 +202,56 @@
 </main>
 
 <script>
-  const KEY = "water-meter";
-  const MAX_HISTORY = 30;
+  const API = "/api/water-meter";
+  const PIN_KEY = "water-meter-pin";
   const $ = (id) => document.getElementById(id);
 
-  const empty = () => ({ on: false, lastOn: null, lastOff: null, history: [] });
+  let state = { on: false, lastOn: null, lastOff: null, history: [] };
+  let connected = false;
+  let busy = false;
+  let version = 0;
+  let memoryPin = "";
 
-  function load() {
-    try {
-      return { ...empty(), ...JSON.parse(localStorage.getItem(KEY)) };
-    } catch {
-      return empty();
-    }
+  function getPin() {
+    try { return localStorage.getItem(PIN_KEY) || memoryPin; } catch { return memoryPin; }
   }
 
-  function save() {
+  function setPin(pin) {
+    memoryPin = pin;
+    try { localStorage.setItem(PIN_KEY, pin); } catch {}
+  }
+
+  function fail(message) {
+    connected = false;
+    $("toggle").disabled = false;
+    $("word").textContent = "?";
+    $("status").textContent = message;
+  }
+
+  // Reads the shared record, or changes it when a body is given
+  async function sync(body) {
+    if (busy && !body) return;
+    if (!getPin()) return fail("Tap the switch to enter your passcode.");
+    const mine = ++version;
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      const res = await fetch(API, {
+        method: body ? "POST" : "GET",
+        headers: { "x-pin": encodeURIComponent(getPin()), "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (mine !== version) return;
+      if (res.status === 401) {
+        setPin("");
+        return fail("Wrong passcode. Tap the switch to try again.");
+      }
+      if (!res.ok) return fail(data.error + ". Check the real valve.");
+      state = data;
+      connected = true;
+      render();
     } catch {
-      alert("This browser is blocking storage, so the record will not be saved.");
+      if (mine === version) fail("Can't connect, so nothing is saved. Check the real valve.");
     }
   }
 
@@ -243,6 +274,7 @@
   }
 
   function renderStatus() {
+    if (!connected || busy) return;
     const since = state.on ? state.lastOn : state.lastOff;
     let text = state.on ? "Water is ON. Turn it off before you leave!" : "Water is off. You're good to go.";
     if (since) {
@@ -270,31 +302,43 @@
     renderStatus();
   }
 
-  let state = load();
+  async function change(body) {
+    busy = true;
+    $("toggle").disabled = true;
+    $("status").textContent = "Saving...";
+    await sync(body);
+    busy = false;
+    $("toggle").disabled = false;
+    renderStatus();
+  }
 
   $("toggle").addEventListener("click", () => {
-    const now = Date.now();
-    state.on = !state.on;
-    state[state.on ? "lastOn" : "lastOff"] = now;
-    state.history = [{ on: state.on, at: now }, ...state.history].slice(0, MAX_HISTORY);
-    save();
-    render();
+    if (!connected) {
+      if (!getPin()) {
+        const pin = prompt("Enter your passcode");
+        if (!pin) return;
+        setPin(pin);
+      }
+      $("status").textContent = "Connecting...";
+      return sync();
+    }
     if (navigator.vibrate) navigator.vibrate(30);
+    change({ on: !state.on });
   });
 
   $("clear").addEventListener("click", () => {
-    if (!confirm("Clear the history? The switch and last times will stay.")) return;
-    state.history = [];
-    save();
-    render();
+    if (!connected || !confirm("Clear the history on all devices?")) return;
+    change({ clear: true });
   });
 
-  // Keep other open tabs and the "for X min" text up to date
-  addEventListener("storage", () => { state = load(); render(); });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
-  setInterval(renderStatus, 30000);
+  // Check for changes made on other devices
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && getPin()) sync(); });
+  addEventListener("online", () => { if (getPin()) sync(); });
+  setInterval(() => { if (!document.hidden && getPin()) sync(); }, 5000);
 
-  render();
+  $("word").textContent = "?";
+  $("status").textContent = "Connecting...";
+  sync();
 </script>
 </body>
 </html>
